@@ -26,11 +26,12 @@ jobs:
 
           cat > build.gradle <<'EOF'
           plugins { id 'fabric-loom' version '1.14-SNAPSHOT' }
-          version = '0.1.0'
+          version = '0.2.0'
           dependencies {
               minecraft 'com.mojang:minecraft:1.21.11'
               mappings loom.officialMojangMappings()
               modImplementation 'net.fabricmc:fabric-loader:0.18.4'
+              modImplementation 'net.fabricmc.fabric-api:fabric-api:0.139.4+1.21.11'
           }
           EOF
 
@@ -38,11 +39,12 @@ jobs:
           {
             "schemaVersion": 1,
             "id": "organized",
-            "version": "0.1.0",
+            "version": "0.2.0",
             "name": "Organized",
             "environment": "client",
+            "entrypoints": { "client": ["organized.Organized"] },
             "mixins": ["organized.mixins.json"],
-            "depends": { "minecraft": "1.21.11" }
+            "depends": { "minecraft": "1.21.11", "fabric-api": "*" }
           }
           EOF
 
@@ -53,6 +55,65 @@ jobs:
             "compatibilityLevel": "JAVA_21",
             "client": ["ParticulasMixin", "EntidadesMixin"],
             "injectors": { "defaultRequire": 1 }
+          }
+          EOF
+
+          cat > src/main/java/organized/Organized.java <<'EOF'
+          package organized;
+
+          import com.mojang.brigadier.arguments.IntegerArgumentType;
+          import java.nio.file.Files;
+          import java.nio.file.Path;
+          import java.util.function.IntConsumer;
+          import net.fabricmc.api.ClientModInitializer;
+          import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+          import net.fabricmc.loader.api.FabricLoader;
+          import net.minecraft.network.chat.Component;
+          import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.argument;
+          import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
+
+          public class Organized implements ClientModInitializer {
+              public static int distancia = 48;
+              public static int particulas = 100;
+              private static final Path ARCHIVO =
+                      FabricLoader.getInstance().getConfigDir().resolve("organized.txt");
+
+              @Override
+              public void onInitializeClient() {
+                  cargar();
+                  ClientCommandRegistrationCallback.EVENT.register((d, r) -> d.register(literal("organized")
+                      .then(ajuste("distancia", 16, 256, v -> distancia = v))
+                      .then(ajuste("particulas", 0, 1000, v -> particulas = v))));
+              }
+
+              private static com.mojang.brigadier.builder.LiteralArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource>
+                      ajuste(String nombre, int min, int max, IntConsumer cambiar) {
+                  return literal(nombre).then(argument("valor", IntegerArgumentType.integer(min, max)).executes(c -> {
+                      int v = IntegerArgumentType.getInteger(c, "valor");
+                      cambiar.accept(v);
+                      guardar();
+                      c.getSource().sendFeedback(Component.literal("Organized: " + nombre + " = " + v));
+                      return 1;
+                  }));
+              }
+
+              private static void cargar() {
+                  try {
+                      String[] p = Files.readString(ARCHIVO).trim().split(" ");
+                      distancia = Integer.parseInt(p[0]);
+                      particulas = Integer.parseInt(p[1]);
+                  } catch (Exception e) {
+                      // primera vez: se usan los valores por defecto
+                  }
+              }
+
+              private static void guardar() {
+                  try {
+                      Files.writeString(ARCHIVO, distancia + " " + particulas);
+                  } catch (Exception e) {
+                      System.err.println("Organized no pudo guardar: " + e);
+                  }
+              }
           }
           EOF
 
@@ -78,8 +139,7 @@ jobs:
 
               @Inject(method = "add", at = @At("HEAD"), cancellable = true)
               private void organized$limitar(Particle p, CallbackInfo ci) {
-                  int maximoPorTick = 100; // CAMBIA ESTO
-                  if (++organized$nuevas > maximoPorTick) ci.cancel();
+                  if (++organized$nuevas > organized.Organized.particulas) ci.cancel();
               }
           }
           EOF
@@ -101,7 +161,7 @@ jobs:
               @Inject(method = "shouldRender", at = @At("HEAD"), cancellable = true)
               private void organized$lejanas(Entity e, Frustum f, double x, double y, double z,
                                              CallbackInfoReturnable<Boolean> cir) {
-                  double distancia = 48; // CAMBIA ESTO (en bloques)
+                  double distancia = organized.Organized.distancia;
                   if (!(e instanceof Player) && e.distanceToSqr(x, y, z) > distancia * distancia) {
                       cir.setReturnValue(false);
                   }
