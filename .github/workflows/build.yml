@@ -1,4 +1,4 @@
-name:name: build
+name: build
 on: [push, workflow_dispatch]
 jobs:
   build:
