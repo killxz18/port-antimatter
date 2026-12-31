@@ -1,4 +1,4 @@
-name: build
+name:name: build
 on: [push, workflow_dispatch]
 jobs:
   build:
@@ -12,8 +12,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
-      - run: sed -i 's/"minecraft": "26.4.1"/"minecraft": "26.2"/' edition.json
-      - run: set -o pipefail; python3 build.py 2>&1 | tee log.txt
+      - run: |
+          sed -i 's/"minecraft": "26.4.1"/"minecraft": "26.2"/' edition.json
+      - run: |
+          set -o pipefail
+          python3 build.py 2>&1 | tee log.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
